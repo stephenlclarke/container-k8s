@@ -123,6 +123,17 @@ Build a release plugin archive:
 make package-release
 ```
 
+Keep the archive and its `.sha256` file together. The checksum names the
+archive, not the build directory, so it also works after download. For example:
+
+```sh
+shasum -a 256 -c container-k8s-plugin.tar.gz.sha256
+```
+
+The release job downloads both published files and checks them against the
+build before updating the tap. A retry cannot replace different bytes under
+an existing release tag.
+
 The archive layout is:
 
 ```text

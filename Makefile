@@ -146,7 +146,7 @@ package-built:
 	cp config.toml "$(DIST_DIR)/k8s/config.toml"
 	$(PYTHON) -c 'import json, os; data = {"version": os.environ.get("K8S_VERSION", "$(K8S_VERSION)"), "source": os.environ.get("CONTAINER_K8S_SOURCE", "$(CONTAINER_K8S_SOURCE)"), "branch": os.environ.get("CONTAINER_K8S_BRANCH", "$(CONTAINER_K8S_BRANCH)"), "lane": os.environ.get("CONTAINER_K8S_LANE", "$(CONTAINER_K8S_LANE)"), "commit": os.environ.get("CONTAINER_K8S_COMMIT", "$(CONTAINER_K8S_COMMIT)"), "buildType": os.environ.get("BUILD_TYPE", "$(BUILD_TYPE)"), "containerRef": os.environ.get("CONTAINER_REF", "$(CONTAINER_REF)")}; open("$(DIST_DIR)/k8s/resources/build-info.json", "w", encoding="utf-8").write(json.dumps(data, sort_keys=True) + "\n")'
 	tar -C "$(DIST_DIR)" -czf "$(PLUGIN_ARCHIVE)" k8s
-	shasum -a 256 "$(PLUGIN_ARCHIVE)" > "$(PLUGIN_ARCHIVE).sha256"
+	(cd "$$(dirname "$(PLUGIN_ARCHIVE)")" && shasum -a 256 -- "$$(basename "$(PLUGIN_ARCHIVE)")") > "$(PLUGIN_ARCHIVE).sha256"
 
 sonar-scan:
 	@test -f coverage.xml || { \

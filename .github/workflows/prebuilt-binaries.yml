@@ -235,6 +235,16 @@ jobs:
         working-directory: container-k8s
         run: |
           set -euo pipefail
+          (cd "$RUNNER_TEMP" && shasum -a 256 -c "$ASSET.sha256")
+          tag_commit() {
+            git ls-remote --tags origin "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}" |
+              awk '/\^\{\}$/ { peeled=$1; next } { direct=$1 } END { print (peeled ? peeled : direct) }'
+          }
+          target=$(tag_commit)
+          if [[ -n "$target" && "$target" != "$PUBLISH_SHA" ]]; then
+            printf 'Release tag %s points at %s, expected %s\n' "$RELEASE_TAG" "$target" "$PUBLISH_SHA" >&2
+            exit 1
+          fi
           sha256="$(awk '{print $1}' "${RUNNER_TEMP}/${ASSET}.sha256")"
           notes="$(mktemp)"
           {
@@ -263,28 +273,17 @@ jobs:
             else
               create_args+=(--latest=false)
             fi
-            "${create_args[@]}"
-          else
-            edit_args=(
-              gh release edit "${RELEASE_TAG}"
-              --title "${RELEASE_TITLE}"
-              --notes-file "${notes}"
-            )
-            if [[ "${RELEASE_PRERELEASE}" == "true" ]]; then
-              edit_args+=(--prerelease)
-            fi
-            if [[ "${RELEASE_LATEST}" == "true" ]]; then
-              edit_args+=(--latest)
-            else
-              edit_args+=(--latest=false)
-            fi
-            "${edit_args[@]}"
+            "${create_args[@]}" "$RUNNER_TEMP/$ASSET" "$RUNNER_TEMP/$ASSET.sha256"
           fi
 
-          gh release upload "${RELEASE_TAG}" \
-            "${RUNNER_TEMP}/${ASSET}" \
-            "${RUNNER_TEMP}/${ASSET}.sha256" \
-            --clobber
+          test "$(tag_commit)" = "$PUBLISH_SHA"
+          gh release view "$RELEASE_TAG" --json isDraft,isPrerelease |
+            jq -e --argjson pre "$RELEASE_PRERELEASE" '.isDraft == false and .isPrerelease == $pre'
+          received=$(mktemp -d "$RUNNER_TEMP/published-plugin.XXXXXXXX")
+          gh release download "$RELEASE_TAG" --dir "$received" --pattern "$ASSET" --pattern "$ASSET.sha256"
+          cmp "$RUNNER_TEMP/$ASSET" "$received/$ASSET"
+          cmp "$RUNNER_TEMP/$ASSET.sha256" "$received/$ASSET.sha256"
+          (cd "$received" && shasum -a 256 -c "$ASSET.sha256")
 
       - name: Check Homebrew tap token
         if: steps.package.outputs.update_tap == 'true'
