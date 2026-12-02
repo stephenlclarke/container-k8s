@@ -187,18 +187,31 @@ jobs:
           (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
         run: printf 'SonarCloud scan skipped because SONAR_TOKEN is not configured yet.\n'
 
-      - name: Build plugin package
-        if: github.ref == 'refs/heads/main'
+      - name: Verify the relocated plugin package
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         timeout-minutes: 15
-        run: make package-debug PLUGIN_ARCHIVE=container-k8s-plugin.tar.gz
         working-directory: container-k8s
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=$(mktemp -d "$RUNNER_TEMP/plugin package.XXXXXXXX")
+          asset=container-k8s-plugin.tar.gz
+          make package-built BUILD_PRODUCT=.build/debug/k8s BUILD_TYPE=debug PLUGIN_ARCHIVE="$output/$asset"
+          mv "$output/$asset" "$output/$asset.sha256" .
+          rmdir "$output"
+          shasum -a 256 "$asset" | cmp - "$asset.sha256"
+          shasum -a 256 -c "$asset.sha256"
+          tar -xOzf "$asset" k8s/bin/k8s | cmp - .build/debug/k8s
 
       - name: Upload plugin artifact
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: container-k8s-plugin
-          path: container-k8s/container-k8s-plugin.tar.gz
+          if-no-files-found: error
+          path: |
+            container-k8s/container-k8s-plugin.tar.gz
+            container-k8s/container-k8s-plugin.tar.gz.sha256
 
   documentation:
     # Preserve the required-check identity without starting a runner. The
