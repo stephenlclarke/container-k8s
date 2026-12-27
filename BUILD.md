@@ -70,6 +70,10 @@ make ci
 
 `make ci` runs coverage-tool unit tests, Markdown linting, Homebrew formula Ruby syntax checks, Swift tests with coverage instrumentation, the coverage threshold gate, the debug build, and a CLI smoke test.
 
+Main checks the PR tree and coverage archive before reusing test results.
+It packages the debug plugin with the new commit and checks the package.
+Quality verifies each sanitizer and style job independently. The thread
+sanitizer runs on changes instead of repeating nightly on unchanged code.
 The scanner downloads the coverage report from that run. Publication requires
 successful main CI at the exact package commit. Retry a failed scanner or
 publication job on its own. Neither job calls `make ci` again.
@@ -160,9 +164,9 @@ The workflow layout mirrors `container-compose`:
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | `CI` | Pushes to `main`, PRs to `main`, and manual runs | Runs local validation. |
-| `Quality` | Pushes and PRs, with scheduled TSan | Runs sanitizer and Swift style advisory checks. |
+| `Quality` | PRs, main and manual runs | Runs sanitizer and Swift style advisory checks. |
 | `CodeQL` | Stable packaging, plus manual recovery from `main` for an existing bare-semver release | Checks out the exact immutable release tag and commit, then runs CodeQL over Swift sources while retaining the supported `main` SARIF context. |
-| `Homebrew` | Pushes, PRs, and manual runs | Validates the Homebrew formula syntax and tap inspection. |
-| `Prebuilt Binaries` | Pushes to `main` and manual runs dispatched on a semantic tag | Runs `make ci` against the exact trusted repository ref, publishes main validation or stable assets, updates `stephenlclarke/homebrew-tap` only for stable packages, and builds the stable DocC artifact last. |
+| `Homebrew` | Formula or workflow changes and manual runs | Inspects the tap. CI checks Ruby syntax. |
+| `Prebuilt Binaries` | Successful main CI and manual runs on a semantic tag | Verifies the exact CI result, publishes main validation or stable assets, updates `stephenlclarke/homebrew-tap` only for stable packages, and builds the stable DocC artifact last. |
 
 SonarCloud analysis is wired into CI and skips cleanly until a repository secret is configured.

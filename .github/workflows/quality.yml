@@ -9,8 +9,6 @@ on:
       - opened
       - synchronize
       - reopened
-  schedule:
-    - cron: "23 3 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -29,6 +27,7 @@ jobs:
     outputs:
       address: ${{ steps.previous.outputs.address }}
       style: ${{ steps.previous.outputs.style }}
+      thread: ${{ steps.previous.outputs.thread }}
     steps:
       - name: Verify successful jobs against the merged tree
         id: previous
@@ -49,6 +48,11 @@ jobs:
                   "labels": [
                     "macos-26"
                   ]
+                },
+                "thread": {
+                  "job": "Swift TSan",
+                  "steps": ["Print toolchain versions", "Run Swift tests with Thread Sanitizer"],
+                  "labels": ["macos-26"]
                 },
                 "style": {
                   "job": "SwiftLint/SwiftFormat Advisory",
@@ -84,8 +88,7 @@ jobs:
     name: Swift ASan
     needs: previous
     if: >-
-      !cancelled() && (needs.previous.result == 'success' || needs.previous.result == 'skipped') && needs.previous.outputs.address != 'true' &&
-      github.event_name != 'schedule'
+      !cancelled() && (needs.previous.result == 'success' || needs.previous.result == 'skipped') && needs.previous.outputs.address != 'true'
     permissions:
       contents: read
     runs-on: macos-26
@@ -105,8 +108,10 @@ jobs:
         run: swift test --disable-automatic-resolution --sanitize=address --no-parallel
 
   swift-thread-sanitizer:
-    name: Swift TSan Nightly
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Swift TSan
+    needs: previous
+    if: >-
+      !cancelled() && (needs.previous.result == 'success' || needs.previous.result == 'skipped') && needs.previous.outputs.thread != 'true'
     permissions:
       contents: read
     runs-on: macos-26
@@ -129,8 +134,7 @@ jobs:
     name: SwiftLint/SwiftFormat Advisory
     needs: previous
     if: >-
-      !cancelled() && (needs.previous.result == 'success' || needs.previous.result == 'skipped') && needs.previous.outputs.style != 'true' &&
-      github.event_name != 'schedule'
+      !cancelled() && (needs.previous.result == 'success' || needs.previous.result == 'skipped') && needs.previous.outputs.style != 'true'
     permissions:
       contents: read
     runs-on: macos-26
