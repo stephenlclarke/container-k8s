@@ -20,8 +20,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  previous:
+    name: Verify matching PR checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'stephenlclarke/container-k8s'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      test: ${{ steps.previous.outputs.test }}
+    steps:
+      - name: Verify successful jobs against the merged tree
+        id: previous
+        uses: stephenlclarke/container-compose/.github/actions/verified-checks@d9cd078262929c86e5d518ff63eb09d54474e62f
+        with:
+          spec: |
+            {
+              "repo": "container-k8s",
+              "workflow": "ci.yml",
+              "prefix": "container-k8s-coverage-",
+              "checks": {
+                "test": {
+                  "job": "Test and package",
+                  "steps": [
+                    "Run local CI workflow",
+                    "Upload coverage reports",
+                    "Verify the relocated plugin package"
+                  ],
+                  "labels": [
+                    "macos-26"
+                  ]
+                }
+              },
+              "files": [
+                "coverage.xml",
+                "coverage.lcov"
+              ],
+              "head": true
+            }
+      - name: Retain verified coverage for this run
+        if: steps.previous.outputs.test == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: container-k8s-coverage-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/verified-reports/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
   test:
     name: Test and package
+    needs: previous
+    if: >-
+      !cancelled() && (needs.previous.result == 'success' || needs.previous.result == 'skipped')
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -74,14 +126,22 @@ jobs:
           github.event_name == 'pull_request' ||
           github.ref == 'refs/heads/main'
         timeout-minutes: 25
-        run: make ci
+        env:
+          VERIFIED_TESTS: ${{ needs.previous.result == 'success' && needs.previous.outputs.test == 'true' }}
+        run: |
+          if [[ "$VERIFIED_TESTS" == true ]]; then
+            # Main packages include their own commit and branch in build-info.json.
+            make build cli-smoke-built
+          else
+            make ci
+          fi
         working-directory: container-k8s
 
       - name: Upload coverage reports
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        if: needs.previous.outputs.test != 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: container-k8s-coverage
+          name: container-k8s-coverage-${{ github.event.pull_request.head.sha || github.sha }}
           if-no-files-found: error
           overwrite: true
           path: |
@@ -117,7 +177,8 @@ jobs:
   analyze:
     name: SonarCloud analysis
     needs: test
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && needs.test.result == 'success' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
@@ -136,7 +197,7 @@ jobs:
       - name: Download coverage for this run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: container-k8s-coverage
+          name: container-k8s-coverage-${{ github.event.pull_request.head.sha || github.sha }}
           path: container-k8s
       - name: Check coverage
         run: test -s container-k8s/coverage.xml

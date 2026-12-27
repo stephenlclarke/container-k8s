@@ -18,9 +18,74 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  previous:
+    name: Verify matching PR checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'stephenlclarke/container-k8s'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      address: ${{ steps.previous.outputs.address }}
+      style: ${{ steps.previous.outputs.style }}
+    steps:
+      - name: Verify successful jobs against the merged tree
+        id: previous
+        uses: stephenlclarke/container-compose/.github/actions/verified-checks@d9cd078262929c86e5d518ff63eb09d54474e62f
+        with:
+          spec: |
+            {
+              "repo": "container-k8s",
+              "workflow": "quality.yml",
+              "prefix": "quality-",
+              "checks": {
+                "address": {
+                  "job": "Swift ASan",
+                  "steps": [
+                    "Print toolchain versions",
+                    "Run Swift tests with Address Sanitizer"
+                  ],
+                  "labels": [
+                    "macos-26"
+                  ]
+                },
+                "style": {
+                  "job": "SwiftLint/SwiftFormat Advisory",
+                  "steps": [
+                    "Run SwiftLint",
+                    "Run SwiftFormat lint"
+                  ],
+                  "labels": [
+                    "macos-26"
+                  ]
+                }
+              }
+            }
+
+  receipt:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Record the sanitizer checkout
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: quality-${{ github.sha }}
+          path: .github/workflows/quality.yml
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+
   swift-address-sanitizer:
     name: Swift ASan
-    if: github.event_name != 'schedule'
+    needs: previous
+    if: >-
+      !cancelled() && (needs.previous.result == 'success' || needs.previous.result == 'skipped') && needs.previous.outputs.address != 'true' &&
+      github.event_name != 'schedule'
     permissions:
       contents: read
     runs-on: macos-26
@@ -62,7 +127,10 @@ jobs:
 
   swift-style-advisory:
     name: SwiftLint/SwiftFormat Advisory
-    if: github.event_name != 'schedule'
+    needs: previous
+    if: >-
+      !cancelled() && (needs.previous.result == 'success' || needs.previous.result == 'skipped') && needs.previous.outputs.style != 'true' &&
+      github.event_name != 'schedule'
     permissions:
       contents: read
     runs-on: macos-26
