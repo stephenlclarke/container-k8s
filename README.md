@@ -5,7 +5,6 @@
   <img align="left" hspace="20" src="docs/images/container-k8s-icon.png" width="200" alt="container-k8s icon: the Kubernetes wheel overlapping the standard three-row container service panel" />
   <a href="INSTALL.md"><img alt="Platform: macOS ARM64" src="https://img.shields.io/badge/apple-macOS%20ARM64-lightgrey?logo=apple&amp;logoColor=white" /></a>
   <a href="https://github.com/stephenlclarke/container-k8s/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/stephenlclarke/container-k8s/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
-  <a href="https://github.com/stephenlclarke/container-k8s/actions/workflows/codeql.yml?query=branch%3Amain"><img alt="CodeQL" src="https://github.com/stephenlclarke/container-k8s/actions/workflows/codeql.yml/badge.svg?branch=main" /></a>
   <a href="https://github.com/stephenlclarke/container-k8s/actions/workflows/homebrew.yml?query=branch%3Amain"><img alt="Homebrew" src="https://github.com/stephenlclarke/container-k8s/actions/workflows/homebrew.yml/badge.svg?branch=main" /></a>
   <a href="https://github.com/stephenlclarke/container-k8s/actions/workflows/prebuilt-binaries.yml?query=branch%3Amain"><img alt="Releases" src="https://github.com/stephenlclarke/container-k8s/actions/workflows/prebuilt-binaries.yml/badge.svg?branch=main" /></a>
   <a href="https://sonarcloud.io/summary/new_code?id=stephenlclarke_container-k8s"><img alt="Quality Gate Status" src="https://sonarcloud.io/api/project_badges/measure?project=stephenlclarke_container-k8s&amp;metric=alert_status" /></a>
