@@ -70,6 +70,10 @@ make ci
 
 `make ci` runs coverage-tool unit tests, Markdown linting, Homebrew formula Ruby syntax checks, Swift tests with coverage instrumentation, the coverage threshold gate, the debug build, and a CLI smoke test.
 
+The scanner downloads the coverage report from that run. Publication requires
+successful main CI at the exact package commit. Retry a failed scanner or
+publication job on its own. Neither job calls `make ci` again.
+
 Run faster local checks with:
 
 ```sh

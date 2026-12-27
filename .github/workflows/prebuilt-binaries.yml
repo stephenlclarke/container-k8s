@@ -1,9 +1,10 @@
 name: Prebuilt Binaries
 
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -17,8 +18,14 @@ jobs:
     name: Resolve Publish Context
     if: >
       github.repository == 'stephenlclarke/container-k8s' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
     outputs:
       ref_type: ${{ steps.publish.outputs.ref_type }}
       ref_name: ${{ steps.publish.outputs.ref_name }}
@@ -29,7 +36,8 @@ jobs:
         env:
           EVENT_REF_NAME: ${{ github.ref_name }}
           EVENT_REF_TYPE: ${{ github.ref_type }}
-          EVENT_SHA: ${{ github.sha }}
+          EVENT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -55,6 +63,19 @@ jobs:
             exit 1
           fi
 
+          # A successful workflow with a skipped test job is insufficient.
+          ci=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --event push --branch main \
+            --commit "$EVENT_SHA" --limit 1 --json databaseId,conclusion)
+          run=$(jq -er '.[0] | select(.conclusion == "success") | .databaseId' <<< "$ci")
+          gh run view "$run" -R "$GITHUB_REPOSITORY" --json jobs |
+            jq -e 'any(.jobs[]; .name == "Validate" and .conclusion == "success") and
+              any(.jobs[]; .name == "Test and package" and .conclusion == "success" and
+              any(.steps[]; .name == "Run local CI workflow" and .conclusion == "success"))' >/dev/null
+          if [[ "$EVENT_REF_TYPE" == branch ]]; then
+            test "$EVENT_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          fi
+          echo "Using successful CI run $run for $EVENT_SHA." >> "$GITHUB_STEP_SUMMARY"
+
           {
             printf 'ref_type=%s\n' "${EVENT_REF_TYPE}"
             printf 'ref_name=%s\n' "${EVENT_REF_NAME}"
@@ -74,6 +95,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: container-k8s
+          ref: ${{ needs.resolve-publish-context.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -156,14 +178,6 @@ jobs:
             printf 'formula_version=%s\n' "${formula_version}"
             printf 'package_lane=%s\n' "${package_lane}"
           } >> "$GITHUB_OUTPUT"
-
-      - name: Install Markdown lint
-        run: npm install --global --ignore-scripts markdownlint-cli@0.48.0
-
-      - name: Validate package source
-        timeout-minutes: 25
-        run: make ci
-        working-directory: container-k8s
 
       - name: Build package
         run: make package-release PLUGIN_ARCHIVE="${RUNNER_TEMP}/${{ steps.package.outputs.asset }}"
