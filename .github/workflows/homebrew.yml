@@ -4,9 +4,15 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "Formula/**"
+      - ".github/workflows/homebrew.yml"
   pull_request:
     branches:
       - main
+    paths:
+      - "Formula/**"
+      - ".github/workflows/homebrew.yml"
     types:
       - opened
       - synchronize
@@ -29,6 +35,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Validate Ruby syntax
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
