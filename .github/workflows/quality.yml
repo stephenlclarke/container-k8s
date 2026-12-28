@@ -18,7 +18,11 @@ concurrency:
 jobs:
   previous:
     name: Verify matching PR checks
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'stephenlclarke/container-k8s'
+    if: >-
+      github.repository == 'stephenlclarke/container-k8s' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+        github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -31,7 +35,7 @@ jobs:
     steps:
       - name: Verify successful jobs against the merged tree
         id: previous
-        uses: stephenlclarke/container-compose/.github/actions/verified-checks@d9cd078262929c86e5d518ff63eb09d54474e62f
+        uses: stephenlclarke/container-compose/.github/actions/verified-checks@6550d516900b646377dadf6d1987b565ad662cc8
         with:
           spec: |
             {
@@ -66,6 +70,15 @@ jobs:
                 }
               }
             }
+      - name: Confirm verified address
+        if: steps.previous.outputs.address == 'true'
+        run: echo 'Verified address in the previous PR run.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Confirm verified thread
+        if: steps.previous.outputs.thread == 'true'
+        run: echo 'Verified thread in the previous PR run.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Confirm verified style
+        if: steps.previous.outputs.style == 'true'
+        run: echo 'Verified style in the previous PR run.' >> "$GITHUB_STEP_SUMMARY"
 
   receipt:
     if: github.event_name == 'pull_request'

@@ -63,6 +63,10 @@ jobs:
             exit 1
           fi
 
+          # Use the trusted workflow checkout. A superseded run or a
+          # different source repository must never select code to execute.
+          test "$EVENT_SHA" = "$GITHUB_SHA"
+
           # A successful workflow with a skipped test job is insufficient.
           ci=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --event push --branch main \
             --commit "$EVENT_SHA" --limit 1 --json databaseId,conclusion)
@@ -95,7 +99,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: container-k8s
-          ref: ${{ needs.resolve-publish-context.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 
